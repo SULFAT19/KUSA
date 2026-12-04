@@ -57,6 +57,8 @@ function resolvePdfPath(): string | null {
     process.env.LAMBDA_TASK_ROOT
       ? path.resolve(process.env.LAMBDA_TASK_ROOT, PDF_RELATIVE_PATH)
       : '',
+    typeof __dirname !== 'undefined' ? path.resolve(__dirname, '..', PDF_RELATIVE_PATH) : '',
+    typeof __dirname !== 'undefined' ? path.resolve(__dirname, '..', '..', PDF_RELATIVE_PATH) : '',
   ].filter(Boolean);
 
   for (const candidate of candidates) {
@@ -305,17 +307,27 @@ let appsScriptSecret: string = (process.env.APPS_SCRIPT_SECRET || '').trim();
 
 function loadStoredData(): PortalContent {
   const dataFile = getDataFilePath();
-  try {
-    if (fs.existsSync(dataFile)) {
-      const raw = JSON.parse(fs.readFileSync(dataFile, 'utf8')) as StoredDataFile;
-      if (typeof raw.appsScriptSecret === 'string' && raw.appsScriptSecret.length > 0) {
-        appsScriptSecret = raw.appsScriptSecret;
+  const bundledSeedFile = path.resolve(process.cwd(), 'data', 'portal-content.json');
+  const candidates = dataFile === bundledSeedFile ? [dataFile] : [dataFile, bundledSeedFile];
+
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) {
+        const raw = JSON.parse(fs.readFileSync(candidate, 'utf8')) as StoredDataFile;
+        if (typeof raw.appsScriptSecret === 'string' && raw.appsScriptSecret.length > 0 && !appsScriptSecret) {
+          appsScriptSecret = raw.appsScriptSecret;
+        }
+        const normalized = normalizePortalContent(raw);
+        if (candidate !== dataFile) {
+          saveStoredData(normalized);
+        }
+        return normalized;
       }
-      return normalizePortalContent(raw);
+    } catch (err) {
+      console.error(`Failed to read portal-content cache from ${candidate}:`, err);
     }
-  } catch (err) {
-    console.error('Failed to read portal-content cache, using defaults:', err);
   }
+
   const defaults = createDefaultPortalContent();
   saveStoredData(defaults);
   return defaults;
@@ -650,6 +662,7 @@ function verifySessionToken(token: string | null): SessionTokenPayload | null {
 
 export function createPortalApp(): express.Express {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({limit: '1mb'}));
 
   const verifiedStudentIds = loadVerifiedStudentIdsFromPdf();

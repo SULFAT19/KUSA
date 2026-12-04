@@ -4,7 +4,7 @@
   "outputDirectory": "dist",
   "functions": {
     "api/[...slug].ts": {
-      "includeFiles": "public/assets/aistudio/______________d98cd7ca.pdf"
+      "includeFiles": "{public/assets/aistudio/______________d98cd7ca.pdf,data/portal-content.json}"
     }
   },
   "rewrites": [
